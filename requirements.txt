@@ -10,7 +10,7 @@ pydantic>=2.7.0
 streamlit>=1.35.0
 pypdf>=4.0.0
 torchvision
-ploty
+plotly
 pandas
 numpy
 seaborn
