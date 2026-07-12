@@ -9,5 +9,3 @@ faiss-cpu>=1.7.4
 pydantic>=2.7.0
 streamlit>=1.35.0
 pypdf>=4.0.0
-
-C:\Users\richi\DATA SCIENCE - IIT GUWAHATI\DEPLOYMENT\AI_Resume_Screening\AI-Resume-Screening-Assistant\requirements.txt
