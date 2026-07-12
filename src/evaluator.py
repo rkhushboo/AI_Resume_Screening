@@ -55,7 +55,7 @@ class ResumeEvaluator:
         ...     retrieval_query="John Smith",
         ...     top_k=5
         ... )
-        >>> print(evaluation.match_score)  # 0-100
+        >>> print(evaluation.overall_match_score)  # 0-100
     """
 
     def __init__(self, retriever: ResumeRetriever, llm: GeminiManager) -> None:
@@ -141,7 +141,7 @@ class ResumeEvaluator:
             ...     retrieval_query="Alice Johnson",
             ...     top_k=5
             ... )
-            >>> print(f"Match: {evaluation.match_score}%")
+            >>> print(f"Match: {evaluation.overall_match_score}%")
         """
         logger.info(
             "Starting evaluation for query='%s' (top_k=%d)",
@@ -219,8 +219,8 @@ class ResumeEvaluator:
                     raise TypeError(f"Expected ResumeEvaluation, got {type(evaluation).__name__}")
 
             logger.info(
-                "Successfully evaluated resume: match_score=%d",
-                evaluation.match_score,
+                "Successfully evaluated resume: overall_match_score=%d",
+                evaluation.overall_match_score,
             )
             return evaluation
 
@@ -267,15 +267,31 @@ class ResumeEvaluator:
         recommendation = Recommendation(
             decision="Maybe",
             rationale="Evaluation incomplete due to error. Please review logs.",
+            confidence_score=0,
+            reason=reason,
         )
 
         return ResumeEvaluation(
-            match_score=0,
+            overall_match_score=0,
+            skill_match_score=0,
+            experience_match_score=0,
+            education_match_score=0,
+            project_relevance_score=0,
+            ats_score=0,
+            candidate_level="Fresher",
+            years_of_experience=0.0,
             matching_skills=[],
             missing_skills=[],
-            candidate_summary=summary,
-            strengths=[],
-            weaknesses=[],
+            recommended_skills=[],
+            certification_gaps=[],
+            resume_strengths=[],
+            resume_weaknesses=[],
+            resume_summary=summary,
+            decision="Maybe",
+            confidence_score=0,
+            reason=reason,
+            suggested_resume_improvements=[],
+            risk_flags=["Evaluation incomplete due to error"],
             hiring_recommendation=recommendation,
         )
 

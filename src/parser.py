@@ -28,12 +28,7 @@ logger = logging.getLogger("ai_resume_screening.parser")
 
 
 class Recommendation(BaseModel):
-    """Structured hiring recommendation based on resume evaluation.
-
-    Attributes:
-        decision: The hiring decision. Must be one of "Hire", "Maybe", or "No Hire".
-        rationale: A concise rationale for the decision, tied to resume evidence.
-    """
+    """Structured hiring recommendation based on resume evaluation."""
 
     decision: str = Field(
         ...,
@@ -43,7 +38,17 @@ class Recommendation(BaseModel):
     rationale: str = Field(
         ...,
         description="Short rationale for the decision, tied to resume evidence. Never invented.",
-        min_length=10,
+        min_length=5,
+    )
+    confidence_score: int = Field(
+        default=0,
+        ge=0,
+        le=100,
+        description="Confidence in the hiring recommendation (0-100).",
+    )
+    reason: Optional[str] = Field(
+        default=None,
+        description="Expanded explanation for the recommendation if available.",
     )
 
     @field_validator("decision", mode="before")
@@ -69,20 +74,7 @@ class Recommendation(BaseModel):
 
 
 class ResumeEvaluation(BaseModel):
-    """Pydantic v2 model representing a complete resume evaluation result.
-
-    This model is the canonical output of the evaluation pipeline and is
-    validated by Gemini's structured output via LangChain's PydanticOutputParser.
-
-    Attributes:
-        match_score: Percentage match between resume and job (0-100).
-        matching_skills: List of resume skills that match job requirements.
-        missing_skills: List of required skills not found in resume.
-        candidate_summary: One-paragraph summary of candidate (based on resume only).
-        strengths: List of candidate strengths evidenced by resume.
-        weaknesses: List of candidate weaknesses or gaps evidenced by resume.
-        hiring_recommendation: Structured recommendation with decision and rationale.
-    """
+    """Pydantic v2 model representing a complete resume evaluation result."""
 
     model_config = ConfigDict(
         extra="ignore",  # Ignore extra fields from LLM (e.g., typos in response)
@@ -90,11 +82,50 @@ class ResumeEvaluation(BaseModel):
         validate_default=True,
     )
 
-    match_score: int = Field(
+    overall_match_score: int = Field(
         ...,
         ge=0,
         le=100,
-        description="Evidence-based match percentage (0-100). Based on resume content only.",
+        description="Overall evidence-based match percentage (0-100).",
+    )
+    skill_match_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description="Skill alignment score (0-100).",
+    )
+    experience_match_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description="Experience fit score (0-100).",
+    )
+    education_match_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description="Education fit score (0-100).",
+    )
+    project_relevance_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description="Project relevance score (0-100).",
+    )
+    ats_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description="ATS keyword and formatting score (0-100).",
+    )
+    candidate_level: str = Field(
+        default="Fresher",
+        description="Candidate seniority level: Fresher, Junior, Mid, Senior.",
+    )
+    years_of_experience: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Years of experience extracted from the resume if available.",
     )
     matching_skills: List[str] = Field(
         default_factory=list,
@@ -104,25 +135,65 @@ class ResumeEvaluation(BaseModel):
         default_factory=list,
         description="Required job skills not found in resume. Based on gap analysis.",
     )
-    candidate_summary: str = Field(
+    recommended_skills: List[str] = Field(
+        default_factory=list,
+        description="Skills the candidate should add or highlight.",
+    )
+    certification_gaps: List[str] = Field(
+        default_factory=list,
+        description="Missing certifications or credentials relevant to the role.",
+    )
+    resume_strengths: List[str] = Field(
+        default_factory=list,
+        description="Candidate strengths evidenced by the resume.",
+    )
+    resume_weaknesses: List[str] = Field(
+        default_factory=list,
+        description="Candidate gaps or weaknesses evidenced by the resume.",
+    )
+    resume_summary: str = Field(
         ...,
-        description="Concise one-paragraph summary of candidate based exclusively on resume content. No hallucinations.",
+        description="Professional one-paragraph summary of candidate based exclusively on resume content.",
         min_length=10,
     )
-    strengths: List[str] = Field(
-        default_factory=list,
-        description="Candidate strengths evidenced by resume. Must cite resume sections.",
+    decision: str = Field(
+        default="Maybe",
+        description='Final decision: Hire, Maybe, or No Hire.',
     )
-    weaknesses: List[str] = Field(
+    confidence_score: int = Field(
+        default=0,
+        ge=0,
+        le=100,
+        description="Confidence in the overall evaluation (0-100).",
+    )
+    reason: str = Field(
+        default="No detailed reasoning provided.",
+        description="Concise explanation of the evaluation outcome.",
+    )
+    suggested_resume_improvements: List[str] = Field(
         default_factory=list,
-        description="Candidate gaps or weaknesses evidenced by resume. Must be factual.",
+        description="Actionable suggestions to improve the resume for this role.",
+    )
+    risk_flags: List[str] = Field(
+        default_factory=list,
+        description="Potential concerns or gaps flagged from the resume.",
     )
     hiring_recommendation: Recommendation = Field(
         ...,
         description="Structured hiring recommendation with decision and evidence-based rationale.",
     )
 
-    @field_validator("matching_skills", "missing_skills", "strengths", "weaknesses", mode="before")
+    @field_validator(
+        "matching_skills",
+        "missing_skills",
+        "recommended_skills",
+        "certification_gaps",
+        "resume_strengths",
+        "resume_weaknesses",
+        "suggested_resume_improvements",
+        "risk_flags",
+        mode="before",
+    )
     @classmethod
     def ensure_list_of_str(cls, v: Any) -> List[str]:
         """Convert various list formats to List[str]."""
@@ -138,7 +209,7 @@ class ResumeEvaluation(BaseModel):
         s = str(v).strip()
         return [s] if s else []
 
-    @field_validator("candidate_summary", mode="before")
+    @field_validator("resume_summary", mode="before")
     @classmethod
     def ensure_non_empty_summary(cls, v: Any) -> str:
         """Ensure candidate summary is non-empty and meaningful."""
@@ -185,12 +256,14 @@ def _normalize_llm_json(obj: Dict[str, Any]) -> Dict[str, Any]:
     """
     normalized: Dict[str, Any] = dict(obj)
 
-    # Map candidate_summary and summary fields
-    if "candidate_summary" not in normalized:
-        if "summary" in normalized:
-            normalized["candidate_summary"] = normalized.pop("summary")
+    # Map summary fields
+    if "resume_summary" not in normalized:
+        if "candidate_summary" in normalized:
+            normalized["resume_summary"] = normalized.pop("candidate_summary")
+        elif "summary" in normalized:
+            normalized["resume_summary"] = normalized.pop("summary")
         elif "candidateSummary" in normalized:
-            normalized["candidate_summary"] = normalized.pop("candidateSummary")
+            normalized["resume_summary"] = normalized.pop("candidateSummary")
 
     # Normalize hiring recommendation field (may arrive as hiring_recommendation,
     # hiringRecommendation, or hiring_rec)
@@ -208,19 +281,51 @@ def _normalize_llm_json(obj: Dict[str, Any]) -> Dict[str, Any]:
                 or hr.get("Rationale")
                 or hr.get("reason")
                 or "See evaluation details above.",
+                "confidence_score": hr.get("confidence_score")
+                or hr.get("confidenceScore")
+                or hr.get("confidence")
+                or 0,
+                "reason": hr.get("reason") or hr.get("Reason") or None,
             }
         else:
             # If it's a string, treat as rationale with default decision
             normalized["hiring_recommendation"] = {"decision": "Maybe", "rationale": str(hr)}
 
     # Normalize hyphenated/spaced field names
-    if "match score" in normalized and "match_score" not in normalized:
-        normalized["match_score"] = normalized.pop("match score")
-    if "matchScore" in normalized and "match_score" not in normalized:
-        normalized["match_score"] = normalized.pop("matchScore")
+    if "overall_match_score" not in normalized and "overallMatchScore" in normalized:
+        normalized["overall_match_score"] = normalized.pop("overallMatchScore")
+    if "skill_match_score" not in normalized and "skillMatchScore" in normalized:
+        normalized["skill_match_score"] = normalized.pop("skillMatchScore")
+    if "experience_match_score" not in normalized and "experienceMatchScore" in normalized:
+        normalized["experience_match_score"] = normalized.pop("experienceMatchScore")
+    if "education_match_score" not in normalized and "educationMatchScore" in normalized:
+        normalized["education_match_score"] = normalized.pop("educationMatchScore")
+    if "project_relevance_score" not in normalized and "projectRelevanceScore" in normalized:
+        normalized["project_relevance_score"] = normalized.pop("projectRelevanceScore")
+    if "ats_score" not in normalized and "atsScore" in normalized:
+        normalized["ats_score"] = normalized.pop("atsScore")
+    if "years_of_experience" not in normalized and "yearsOfExperience" in normalized:
+        normalized["years_of_experience"] = normalized.pop("yearsOfExperience")
+    if "confidence_score" not in normalized and "confidenceScore" in normalized:
+        normalized["confidence_score"] = normalized.pop("confidenceScore")
+    if "suggested_resume_improvements" not in normalized and "suggestedResumeImprovements" in normalized:
+        normalized["suggested_resume_improvements"] = normalized.pop("suggestedResumeImprovements")
+    if "resume_strengths" not in normalized and "strengths" in normalized:
+        normalized["resume_strengths"] = normalized.pop("strengths")
+    if "resume_weaknesses" not in normalized and "weaknesses" in normalized:
+        normalized["resume_weaknesses"] = normalized.pop("weaknesses")
 
     # Normalize list fields that may come as comma-separated strings
-    for field_name in ("matching_skills", "missing_skills", "strengths", "weaknesses"):
+    for field_name in (
+        "matching_skills",
+        "missing_skills",
+        "recommended_skills",
+        "certification_gaps",
+        "resume_strengths",
+        "resume_weaknesses",
+        "suggested_resume_improvements",
+        "risk_flags",
+    ):
         if field_name in normalized:
             val = normalized[field_name]
             if isinstance(val, str):

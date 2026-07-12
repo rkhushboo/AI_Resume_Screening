@@ -54,16 +54,36 @@ def get_resume_evaluation_prompt(
         >>> prompt = get_resume_evaluation_prompt(parser)
         >>> # Use prompt.format() to render with actual resume/job data
     """
-    template = """You are an expert resume screener evaluating candidates for a role.
+    template = """You are an expert HR and ATS resume screener evaluating candidates for a role.
 
 Your task: Compare the provided resume against the job description and produce a structured evaluation.
 
 CRITICAL INSTRUCTIONS:
 1. Use ONLY information present in the Resume Context below.
 2. NEVER invent, assume, or hallucinate facts about the candidate.
-3. If information is missing, explicitly state so in the appropriate field.
-4. Base all scores, matches, and recommendations solely on resume evidence.
-5. Cite specific resume sections when describing strengths/weaknesses.
+3. If information is missing, explicitly state that it is missing in the appropriate field.
+4. Base all scores, matches, recommendations, and risk flags solely on resume evidence.
+5. Do not infer skills, certifications, internships, projects, or achievements that are not explicitly present.
+6. If the resume is weak or incomplete, reflect that clearly in the summary, weaknesses, risk flags, and improvements.
+
+Evaluate the following aspects from the resume only:
+- Technical Skills: programming languages, frameworks, databases, cloud, data tools, MLOps, etc.
+- Programming Languages
+- ML Skills
+- Deep Learning
+- NLP
+- LLMs
+- Generative AI
+- Projects
+- Certifications
+- Experience
+- Education
+- Soft Skills: communication, leadership, problem solving
+- ATS Keywords
+- Resume Completeness
+- Formatting Quality (based only on extracted text)
+- Keyword Coverage
+- Industry Relevance
 
 Resume Context:
 {resume_context}
@@ -74,15 +94,27 @@ Job Description:
 Required output format:
 {format_instructions}
 
-Evaluation guidance:
-- match_score: Evidence-based percentage (0-100). Consider skill matches, experience level, and qualifications.
-- matching_skills: Only skills explicitly found in resume AND required by job.
-- missing_skills: Important skills required by job but NOT found in resume.
-- candidate_summary: One-paragraph summary of candidate based solely on resume content.
-- strengths: Positive qualities evidenced by the resume (cite sections).
-- weaknesses: Gaps or concerns evidenced by the resume (cite sections).
-- hiring_recommendation.decision: "Hire", "Maybe", or "No Hire" based on evidence.
-- hiring_recommendation.rationale: Brief, evidence-based reasoning (tie to resume).
+Scoring guidance:
+- overall_match_score: Overall fit against the role (0-100).
+- skill_match_score: Skill alignment to technical requirements (0-100).
+- experience_match_score: Relevance and depth of experience in the target domain (0-100).
+- education_match_score: Relevance of academic background to the role (0-100).
+- project_relevance_score: Relevance of projects and practical work to the role (0-100).
+- ats_score: ATS friendliness, keyword coverage, completeness, and formatting quality based only on extracted text (0-100).
+- candidate_level: Choose one of Fresher, Junior, Mid, Senior based on experience evidence.
+- years_of_experience: Use a numeric value, rounding to one decimal place if needed.
+- matching_skills: Only skills explicitly present in the resume and relevant to the job.
+- missing_skills: Important job-required skills not found in the resume.
+- recommended_skills: Skills that would strengthen the candidate profile for this role.
+- certification_gaps: Missing certifications or credentials relevant to the role.
+- resume_strengths: Evidence-based strengths from the resume.
+- resume_weaknesses: Evidence-based weaknesses or gaps from the resume.
+- resume_summary: A concise professional summary of the candidate based solely on the resume.
+- decision: "Hire", "Maybe", or "No Hire".
+- confidence_score: Confidence in the judgment (0-100).
+- reason: Brief explanation of the decision.
+- suggested_resume_improvements: Actionable suggestions to improve the resume for this role.
+- risk_flags: Specific concerns such as no ML projects, no cloud experience, no SQL mentioned, no internships, no certifications, weak summary, poor formatting, or other evidence-based concerns.
 
 Important: Respond ONLY with the JSON output in the exact format specified. Include no additional commentary.
 """
