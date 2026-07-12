@@ -46,7 +46,14 @@ class Config:
             logging.getLogger(__name__).warning("Failed to load .env from %s: %s", env_file, exc)
 
         # Environment-backed secrets
-        self.GOOGLE_API_KEY: Final[Optional[str]] = os.getenv("GOOGLE_API_KEY")
+        try:
+            import streamlit as st
+            self.GOOGLE_API_KEY = st.secrets.get(
+                "GOOGLE_API_KEY",
+                os.getenv("GOOGLE_API_KEY")
+            )
+        except Exception:
+            self.GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
         # Directories
         self.SRC_DIR: Final[Path] = self._project_root / "src"
