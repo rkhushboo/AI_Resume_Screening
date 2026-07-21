@@ -16,3 +16,7 @@ numpy
 seaborn
 matplotlib
 reportlab
+ipykernel
+grandalf
+langgraph
+ipython
